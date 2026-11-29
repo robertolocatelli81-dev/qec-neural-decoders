@@ -1,26 +1,49 @@
 name: tests
-# The bench's own tests (tests/test_bench.py, tests/test_cos2phi.py, tests/test_secrets.py) on the pinned versions of requirements.txt, Python 3.11.
+# The bench's own tests (tests/test_bench.py, tests/test_cos2phi.py, tests/test_secrets.py) on the pinned versions of
+# requirements.txt, on Linux, macOS and Windows, every Python the pins support: jax, jaxlib, flax and numpy at these
+# versions require Python >= 3.11 (their requires_python on PyPI) and publish wheels for 3.11 to 3.14 on the three systems.
 on:
   push:
+    branches: ["**"]   # every branch, not only main
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  # a new push to a ci-prova-* branch cancels the run still going on it; other branches keep every run
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/ci-prova-') }}
+
+permissions:
+  contents: read
+
 jobs:
   bench:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
       - name: Pinned dependencies
-        run: pip install -r requirements.txt
+        run: |
+          python -m pip install -r requirements.txt
+          python -c "import sys, platform, jax, numpy, stim, pymatching; print(sys.version, platform.platform(), 'jax', jax.__version__, 'numpy', numpy.__version__)"
       - name: Every test in tests/test_bench.py, tests/test_cos2phi.py and tests/test_secrets.py runs and passes (an AssertionError exits non-zero)
         run: |
           set -o pipefail
           for t in tests/test_bench.py tests/test_cos2phi.py tests/test_secrets.py; do
-            python "$t" | tee "$(basename "$t" .py).log"
+            log="$RUNNER_TEMP/$(basename "$t" .py).log"
+            python "$t" | tee "$log"
             want=$(grep -c '^def test_' "$t")
-            got=$(grep -c '^ok test_' "$(basename "$t" .py).log")
+            got=$(grep -c '^ok test_' "$log")
             echo "$t: tests defined: $want, passed: $got"
             test "$want" -gt 0 && test "$got" -eq "$want"
           done
