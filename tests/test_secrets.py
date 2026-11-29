@@ -12,6 +12,7 @@ it: that is the command line's own echo, not a secret handed on.
 
 Run: python tests/test_secrets.py   (each test prints "ok <name>")
 """
+import hashlib
 import os
 import re
 import subprocess
@@ -30,6 +31,18 @@ ARGV_FILES = {"experiments/correlated.py", "experiments/correlated_review.py", "
               "experiments/real_google.py", "experiments/scaling.py"}
 OPTIONS = {"experiments/cos2phi_pilot.py": {"--d", "--eta", "--p", "--code", "--basis", "--out", "--lookup"},
            "experiments/drift_gap.py": {"--controls", "--grid", "--out", "--only"}}
+
+
+# sha256 of every .py and .sh file but this one (path and text), as the census above counted them. A changed, new or
+# removed file fails until the census is redone and this value updated: the patterns below are that census, they do
+# not see every way an input could enter (os.system, sys.stdin, "import os, subprocess", a module not listed).
+CENSUS_AT = "d307ee422a41dfbbbc9d7e549c20e5e19435ce96e3d2382b0e53e83b87ba25c3"
+
+
+def census_digest():
+    files = dict(sources(".py"), **sources(".sh"))
+    return hashlib.sha256(b"".join(p.encode() + b"\0" + files[p].encode("utf-8") + b"\0"
+                                   for p in sorted(files) if p != "tests/test_secrets.py")).hexdigest()
 
 
 def sources(ext):
@@ -72,6 +85,10 @@ def test_the_search_finds():
     assert len(TOKEN) == 40
 
 
+def test_the_census_is_of_these_files():
+    assert census_digest() == CENSUS_AT, "a .py or .sh file changed: redo the census, then set CENSUS_AT = " + census_digest()
+
+
 def test_no_python_file_reads_the_environment_network_or_a_credential():
     src = sources(".py")
     assert "qecnd/data.py" in src and "experiments/real_google.py" in src and len(src) >= 20, sorted(src)
@@ -99,7 +116,12 @@ def test_a_token_in_the_environment_does_not_come_out():
     r = subprocess.run([sys.executable, os.path.join(ROOT, "experiments", "cos2phi_summary.py")], capture_output=True,
                        timeout=300, env=env, cwd=ROOT, stdin=subprocess.DEVNULL)
     assert r.returncode == 0, r.stderr
-    assert b"cos(2" in r.stdout
+    with open(os.path.join(ROOT, "results", "cos2phi", "SUMMARY.md"), "rb") as fh:
+        assert r.stdout == fh.read().replace(b"\r\n", b"\n")      # the published summary, byte for byte
+    # where the standard output is not UTF-8 (Windows: the code page) the summary is the same bytes
+    r2 = subprocess.run([sys.executable, os.path.join(ROOT, "experiments", "cos2phi_summary.py")], capture_output=True,
+                        timeout=300, env=dict(env, PYTHONIOENCODING="cp1252"), cwd=ROOT, stdin=subprocess.DEVNULL)
+    assert (r2.returncode, r2.stdout) == (0, r.stdout), r2.stderr
     for piece in [TOKEN[i:i + 12] for i in range(len(TOKEN) - 11)]:
         assert piece.encode() not in r.stdout + r.stderr, piece
 

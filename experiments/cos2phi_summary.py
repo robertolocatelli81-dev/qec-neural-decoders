@@ -7,6 +7,10 @@ Usage: python experiments/cos2phi_summary.py > results/cos2phi/SUMMARY.md
 import glob
 import json
 import os
+import sys
+
+# the table has Greek letters: written as UTF-8 with "\n" on every system (Windows would use the code page and "\r\n")
+sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results", "cos2phi")
 ALPHA = 0.05

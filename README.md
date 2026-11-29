@@ -203,8 +203,9 @@ coordinates or only the budget was not separated (it needs ≥ 1500 steps per va
 
 ## Reproduce
 
-The bench self-tests also run in CI on every push (`.github/workflows/tests.yml`: Python 3.11, the pinned
-requirements; the job fails unless every test defined in `tests/test_bench.py` and `tests/test_cos2phi.py` runs and passes).
+The bench self-tests also run in CI on every push (`.github/workflows/tests.yml`: Linux, macOS and Windows, Python 3.11
+to 3.14, the pinned requirements; the job fails unless every test defined in `tests/test_bench.py`,
+`tests/test_cos2phi.py` and `tests/test_secrets.py` runs and passes).
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt     # versions pinned to the ones measured
